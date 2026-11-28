@@ -126,6 +126,7 @@ def overview_report(days):
             "mrr": monthly_recurring_revenue(),
             "overdue_subscriptions": statuses[Subscription.Status.PAST_DUE],
             "trials_running": statuses[Subscription.Status.TRIAL],
+            "free_restaurants": statuses[Subscription.Status.FREE],
             "trials_ending_soon": ending.count(),
             "expired_subscriptions": statuses[Subscription.Status.EXPIRED],
             "payments_awaiting": awaiting.count(),

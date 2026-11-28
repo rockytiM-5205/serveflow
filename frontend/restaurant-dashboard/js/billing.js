@@ -8,7 +8,7 @@ import { bootDashboard, handleSessionExpiry } from "./shell.js";
 const HREF = "billing.html";
 const content = document.getElementById("content");
 const STATUS_TEXT = {
-  TRIAL: "Free trial", ACTIVE: "Active", PAST_DUE: "Payment overdue (grace period)", EXPIRED: "Expired", CANCELLED: "Cancelled",
+  TRIAL: "Free trial", FREE: "Free plan", ACTIVE: "Active", PAST_DUE: "Payment overdue (grace period)", EXPIRED: "Expired", CANCELLED: "Cancelled",
 };
 const when = (v) => (v ? new Date(v).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—");
 
@@ -49,7 +49,10 @@ async function main() {
         el("p", {}, el("strong", {}, sub.plan.name), " · ", STATUS_TEXT[sub.status] ?? sub.status),
         el("p", { class: "muted" }, sub.status === "TRIAL"
           ? `Your free trial ends ${when(sub.trial_ends_at)}. When it ends, your restaurant stops taking orders until you pay.`
-          : `Current period ends ${when(sub.current_period_end)}.`),
+          : sub.status === "FREE"
+            ? `The Free plan has no end date. You can take up to ${data.daily?.limit ?? sub.plan.daily_order_limit} orders a day, then customers are asked to come back tomorrow.`
+            : `Current period ends ${when(sub.current_period_end)}.`),
+        data.daily ? el("p", {}, el("strong", {}, `Today: ${data.daily.used} of ${data.daily.limit} orders`), data.daily.limit_reached ? ". You have reached today's limit." : `. ${data.daily.remaining} left.`) : null,
         onFree ? el("p", {}, toPay ? `Plan you'll pay for: ` : "You haven't chosen a plan to pay for yet. ", toPay ? el("strong", {}, `${toPay.name} (${formatMoney(toPay.price, toPay.currency)} per ${toPay.interval === "YEARLY" ? "year" : "month"})`) : "Pick one below.") : null,
         ["EXPIRED", "CANCELLED"].includes(sub.status)
           ? el("p", { class: "alert alert--warning" }, "Your subscription has ended, so customers can't order and changes are off. Pay below to switch it back on.") : null));

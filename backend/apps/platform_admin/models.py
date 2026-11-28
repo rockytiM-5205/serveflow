@@ -30,6 +30,9 @@ class Plan(models.Model):
     pack_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True, help_text="Price of one order pack, in the plan's currency.")
     features = models.JSONField(default=list, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
+    daily_order_limit = models.PositiveIntegerField(
+        null=True, blank=True,
+        help_text="Free plan only. When set, new restaurants stay on the free plan with no end date and can take this many orders a day (in their own timezone). Empty means the free plan is a normal time-limited trial.")
     is_trial = models.BooleanField(default=False, editable=False, help_text="The built-in free plan every new restaurant starts on. Not for sale.")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -55,6 +58,7 @@ class Subscription(models.Model):
 
     class Status(models.TextChoices):
         TRIAL = "TRIAL", "Trial"
+        FREE = "FREE", "Free plan"  # no end date; limited by Plan.daily_order_limit instead of by time
         ACTIVE = "ACTIVE", "Active"
         PAST_DUE = "PAST_DUE", "Past due"
         EXPIRED = "EXPIRED", "Expired"

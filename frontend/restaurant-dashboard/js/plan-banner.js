@@ -20,7 +20,7 @@ const banner = (tone, title, text) => el("div", { class: `alert alert--${tone}`,
 export async function showPlanBanner(slug, role, now = Date.now()) {
   if (role !== "OWNER") return;
   try {
-    const { subscription: sub } = await api.get(`/restaurants/${encodeURIComponent(slug)}/billing/`);
+    const { subscription: sub, daily } = await api.get(`/restaurants/${encodeURIComponent(slug)}/billing/`);
     if (!sub) return;
     const main = document.getElementById("main");
     if (document.getElementById("plan-banner") || document.getElementById("subscription-ended")) return;
@@ -28,6 +28,9 @@ export async function showPlanBanner(slug, role, now = Date.now()) {
       const left = timeLeft(new Date(sub.trial_ends_at).getTime() - now);
       if (left) main.prepend(banner("info", `Your free trial ends in ${left}`, "Pay before then to keep taking orders. When the trial ends, your restaurant stops working until the payment is confirmed."));
       else main.prepend(subscriptionEndedBanner());
+    } else if (sub.status === "FREE" && daily) {
+      if (daily.limit_reached) main.prepend(banner("warning", `You've reached today's limit (${daily.used} of ${daily.limit} orders)`, "New customers are told to come back tomorrow. Choose a plan to keep taking orders today."));
+      else if (daily.used >= Math.ceil(daily.limit * 0.8)) main.prepend(banner("info", `${daily.used} of ${daily.limit} orders used today`, "After that, customers are asked to come back tomorrow. Choose a plan to take more."));
     } else if (sub.status === "PAST_DUE") {
       main.prepend(banner("warning", "Your payment is overdue", "Pay now to avoid losing access. Your restaurant stops taking orders if it isn't confirmed soon."));
     } else if (sub.status === "EXPIRED" || sub.status === "CANCELLED") {

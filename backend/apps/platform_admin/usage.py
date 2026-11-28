@@ -18,10 +18,11 @@ The rules, in one place:
 """
 import calendar
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Count, F
+from django.db.models import Count, F, Q
 from django.utils import timezone
 
 from apps.common.exceptions import Conflict
@@ -43,6 +44,19 @@ class OrderLimitReached(Conflict):
             "its plan or buy additional order capacity before it can accept new orders.",
             code="ORDER_LIMIT_REACHED",
             details={"action": "upgrade_or_purchase_order_pack", "resets_at": period.ends_at.isoformat(), **remaining_info},
+        )
+
+
+class DailyLimitReached(Conflict):
+    """402 with the same stable code as the monthly limit (ORDER_LIMIT_REACHED), so every screen that already handles it keeps working."""
+
+    status_code = 402
+
+    def __init__(self, limit, resets_at):
+        super().__init__(
+            "This restaurant has reached its order limit for today. Please try again tomorrow.",
+            code="ORDER_LIMIT_REACHED",
+            details={"action": "try_tomorrow", "daily_limit": limit, "resets_at": resets_at.isoformat()},
         )
 
 
@@ -179,6 +193,52 @@ def summary(subscription, now=None):
     }
 
 
+# ---------------------------------------------------------------- the free plan: a limit per day
+UNPAID_HOLD = timedelta(minutes=30)  # an order nobody has paid for stops holding a place after this long
+
+
+def is_daily(sub) -> bool:
+    """True when this subscription is the free plan with a daily limit (no monthly allowance to spend)."""
+    return sub is not None and sub.status == Subscription.Status.FREE and sub.plan.daily_order_limit is not None
+
+
+def day_window(restaurant, now=None):
+    """(start, end) of the restaurant's current day, midnight to midnight in its own timezone."""
+    now = now or timezone.now()
+    try:
+        zone = ZoneInfo(restaurant.timezone or "Africa/Lagos")
+    except Exception:  # noqa: BLE001 - an unknown zone name must never block ordering
+        zone = ZoneInfo("Africa/Lagos")
+    start = now.astimezone(zone).replace(hour=0, minute=0, second=0, microsecond=0)
+    return start, start + timedelta(days=1)
+
+
+def orders_today(restaurant, now=None) -> int:
+    """Orders that count against today's limit: placed today, not cancelled or rejected, and either paid (or claimed as paid) or
+    still within UNPAID_HOLD of being placed. A stranger therefore can't use up the day with orders they never pay for, and the
+    restaurant frees a place at once by rejecting a fake one."""
+    from apps.orders.models import Order, OrderStatus, PaymentStatus
+
+    now = now or timezone.now()
+    start, end = day_window(restaurant, now)
+    return (
+        Order.objects.filter(restaurant_id=restaurant.pk, created_at__gte=start, created_at__lt=end)
+        .exclude(status__in=[OrderStatus.CANCELLED, OrderStatus.REJECTED])
+        .filter(Q(payment_status__in=[PaymentStatus.PAID, PaymentStatus.CLAIMED]) | Q(created_at__gt=now - UNPAID_HOLD))
+        .count()
+    )
+
+
+def daily_summary(restaurant, sub, now=None):
+    """What the dashboard shows on the free plan, or None when the restaurant isn't on it."""
+    if not is_daily(sub):
+        return None
+    now = now or timezone.now()
+    limit = sub.plan.daily_order_limit
+    used = orders_today(restaurant, now)
+    return {"limit": limit, "used": used, "remaining": max(limit - used, 0), "limit_reached": used >= limit, "resets_at": day_window(restaurant, now)[1]}
+
+
 # ---------------------------------------------------------------- enforcement
 def committed_open_orders(restaurant_id) -> int:
     """Orders that are paid and not finished: they will become COMPLETED, so each one already holds a slot of the allowance."""
@@ -212,6 +272,11 @@ def assert_can_accept_orders(restaurant, now=None):
     sub = _locked_subscription(restaurant)
     if sub is None:
         return
+    if is_daily(sub):  # the free plan: a limit per day, counted under the subscription row lock so two customers can't both take the last place
+        limit = sub.plan.daily_order_limit
+        if orders_today(restaurant, now) >= limit:
+            raise DailyLimitReached(limit, day_window(restaurant, now)[1])
+        return
     if getattr(settings, "PLATFORM_ENFORCE_SUBSCRIPTIONS", True) and locks.is_locked(sub.status, sub.current_period_end, now):
         raise SubscriptionInactive()
     period = current_period(sub, now)
@@ -227,7 +292,7 @@ def assert_can_commit_payment(restaurant, now=None):
         return
     now = now or timezone.now()
     sub = _locked_subscription(restaurant)
-    if sub is None:
+    if sub is None or is_daily(sub):  # the free plan is limited when an order is placed, not when its payment is confirmed
         return
     period = current_period(sub, now)
     if period is None:
@@ -255,7 +320,7 @@ def record_completion(order, now=None):
             return None, False  # no period was ever recorded; nothing to attribute the order to
         cap = capacity(period, now)
         charged_to, pack = OrderUsage.ChargedTo.OVERAGE, None
-        if cap["plan_used"] < period.included_orders:
+        if is_daily(sub) or cap["plan_used"] < period.included_orders:  # the free plan has no monthly allowance to run out of
             charged_to = OrderUsage.ChargedTo.PLAN
         elif now < period.ends_at:
             pack = (

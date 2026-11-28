@@ -73,7 +73,7 @@ class PlanSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Plan
-        fields = ("id", "name", "description", "interval", "price", "currency", "included_orders", "included_requests", "rate_limit_per_minute", "pack_orders", "pack_price", "features", "status", "is_trial")
+        fields = ("id", "name", "description", "interval", "price", "currency", "included_orders", "included_requests", "rate_limit_per_minute", "pack_orders", "pack_price", "features", "status", "is_trial", "daily_order_limit")
         read_only_fields = ("id", "status", "is_trial")
 
     def validate_name(self, value):
@@ -97,7 +97,14 @@ class PlanSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Use a 3-letter uppercase code such as NGN.")
         return value
 
+    def validate_daily_order_limit(self, value):
+        if value is not None and not 1 <= value <= 10000:
+            raise serializers.ValidationError("Choose a limit between 1 and 10,000 orders a day, or leave it empty.")
+        return value
+
     def validate(self, attrs):
+        if attrs.get("daily_order_limit") is not None and not (self.instance and self.instance.is_trial):
+            raise serializers.ValidationError({"daily_order_limit": ["Only the built-in Free plan has a daily limit. Paid plans use a monthly allowance."]})
         orders = attrs.get("pack_orders", getattr(self.instance, "pack_orders", None))
         price = attrs.get("pack_price", getattr(self.instance, "pack_price", None))
         if (orders is None) != (price is None):

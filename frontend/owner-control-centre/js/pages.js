@@ -28,7 +28,7 @@ function miniTable(caption, columns, rows, emptyText) {
 /* ---------------- Overview ---------------- */
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 const firstName = (u) => u?.first_name || (u?.email ?? "").split("@")[0] || "there";
-const STATUS_ORDER = ["ACTIVE", "TRIAL", "PAST_DUE", "EXPIRED", "CANCELLED"];
+const STATUS_ORDER = ["ACTIVE", "FREE", "TRIAL", "PAST_DUE", "EXPIRED", "CANCELLED"];
 const ATTENTION = {
   payment_awaiting: { tag: "Confirm", href: "#/payments" }, trial_ending: { tag: "Trial", href: "#/customers" }, expired: { tag: "Locked", href: "#/customers" },
 };
@@ -211,6 +211,10 @@ function customerDrawer(summary, reload) {
         const r = await platform.action("customers", c.id, "reset-admin-password");
         secretDialog({ title: "New temporary password", message: "Shown once. The admin is signed out everywhere and uses this to sign in again.", lines: [["Restaurant", c.name], ["Email", c.admin?.email]], secret: r.temporary_password, secretLabel: "Temporary password" });
       }, { message: "The current password stops working immediately and you'll get a new temporary one to hand over.", confirmLabel: "Reset password" });
+      const toFree = ["TRIAL", "EXPIRED", "CANCELLED"].includes(c.subscription?.status)
+        ? act("Move to Free plan", async () => { await platform.action("customers", c.id, "free"); toast(`${c.name} is now on the Free plan.`, { type: "success" }); refresh(); },
+          { confirmLabel: "Move", message: "They keep taking orders with no end date, up to the Free plan's daily limit. Paying plans are not affected." })
+        : null;
       const marketplace = c.marketplace_approved
         ? act("Remove from marketplace", async () => { await platform.action("customers", c.id, "marketplace", { approved: false }); toast(`${c.name} removed from the marketplace.`, { type: "success" }); refresh(); },
           { danger: true, confirmLabel: "Remove", message: "Customers stop seeing this restaurant in the marketplace. Its own ordering link keeps working." })
@@ -254,7 +258,7 @@ function customerDrawer(summary, reload) {
       body.replaceChildren(...[
         el("section", { class: "card oc-panel" },
           el("div", { class: "oc-cell" }, avatar(c.name, true), el("div", {}, el("strong", {}, c.name), el("small", {}, c.account_id)), statusBadge(c.status), c.subscription ? statusBadge(c.subscription.status) : null),
-          el("div", { class: "oc-actions" }, suspendOrBack, marketplace, reset, extend, changePlan, ...(c.billing?.usage ? [grantOrders] : []), remove)),
+          el("div", { class: "oc-actions" }, suspendOrBack, toFree, marketplace, reset, extend, changePlan, ...(c.billing?.usage ? [grantOrders] : []), remove)),
         section("Subscription", dl([["On plan", c.subscription?.plan?.name], ["Will pay for", c.subscription?.next_plan?.name ?? "Not chosen yet"], ["Status", c.subscription ? statusBadge(c.subscription.status) : "No subscription yet"], ["Period", c.subscription ? `${fmtDate(c.subscription.current_period_start)} – ${fmtDate(c.subscription.current_period_end)}` : null], ["Trial ends", fmtDate(c.subscription?.trial_ends_at)]])),
         c.billing ? section("Orders this period", billingBlock(c.billing)) : null,
         section("Restaurant details", details.form),
@@ -339,6 +343,8 @@ export function usage() {
 
 /* ---------------- Plans & pricing ---------------- */
 const planFields = [
+  { name: "daily_order_limit", label: "Orders a day (Free plan)", type: "text", inputmode: "numeric", hint: "Leave empty for a normal time-limited trial. Set a number (for example 10) and new restaurants stay on the Free plan with no end date, taking up to this many orders a day.",
+    validate: (v) => (!v.trim() || /^[1-9]\d{0,4}$/.test(v.trim()) ? null : "Enter a whole number from 1 to 10000, or leave it empty.") },
   { name: "name", label: "Plan name", type: "text", required: true, maxlength: 60 },
   { name: "description", label: "Description", type: "textarea", maxlength: 300 },
   { name: "interval", label: "Billing interval", type: "select", required: true, options: [{ value: "MONTHLY", label: "Monthly" }, { value: "YEARLY", label: "Yearly" }] },
@@ -350,7 +356,7 @@ const planFields = [
   { name: "rate_limit_per_minute", label: "Rate limit (requests per minute)", type: "text", inputmode: "numeric", required: true, validate: (v) => (/^[1-9]\d{0,6}$/.test(v.trim()) ? null : "Enter a whole number, 1 or more.") },
   { name: "features", label: "Feature entitlements", type: "textarea", hint: "One per line." },
 ];
-const TRIAL_PLAN_FIELDS = ["description", "included_orders", "included_requests", "rate_limit_per_minute", "features"];
+const TRIAL_PLAN_FIELDS = ["description", "daily_order_limit", "included_orders", "included_requests", "rate_limit_per_minute", "features"];
 
 /** A small "how many requests will this plan need?" helper inside the plan form. Arithmetic on assumptions you type; see docs/api-guide.md. */
 function requestCalculator(controls) {
@@ -393,7 +399,7 @@ export function plans() {
     fetch: list("plans"), what: "Plans", endpoint: "GET /api/v1/platform/plans/", emptyText: "No plans yet. Create the first one when you've decided on pricing.",
     columns: [{ label: "Plan", render: (r) => el("div", {}, el("strong", {}, r.name ?? "—"), r.is_trial ? el("span", { class: "badge oc-badge oc-badge--neutral", style: "margin-left:var(--s-2)" }, "Built in") : null, r.description ? el("div", { class: "muted" }, r.description) : null) },
       { label: "Interval", render: (r) => (r.is_trial ? "—" : label(r.interval)) }, { label: "Price", render: (r) => (r.is_trial ? "Free" : fmtMoney(r.price, r.currency ?? "NGN")) },
-      { label: "Orders included", render: (r) => fmtNumber(r.included_orders) },
+      { label: "Orders included", render: (r) => (r.is_trial && r.daily_order_limit ? `${fmtNumber(r.daily_order_limit)} a day` : fmtNumber(r.included_orders)) },
       { label: "Order pack", render: (r) => (r.pack_orders ? `${fmtNumber(r.pack_orders)} for ${fmtMoney(r.pack_price, r.currency ?? "NGN")}` : "None") },
       { label: "API requests", render: (r) => fmtNumber(r.included_requests) }, { label: "Rate limit", render: (r) => (r.rate_limit_per_minute ? `${fmtNumber(r.rate_limit_per_minute)}/min` : "—") }, { label: "Features", render: (r) => fmtNumber(r.features?.length) }, { label: "Status", render: (r) => (r.is_trial ? "Every new restaurant" : statusBadge(r.status)) }],
     rowActions: (r, reload) => r.status === "ARCHIVED" ? [] : [
@@ -401,14 +407,15 @@ export function plans() {
       r.is_trial ? null : el("button", { class: "btn btn--danger btn--sm", type: "button", onclick: async () => { if (await confirmAction({ title: `Archive ${r.name}?`, message: "New subscriptions can't use an archived plan. Existing subscribers are handled by the backend rules.", confirmLabel: "Archive", run: () => platform.action("plans", r.id, "archive"), success: "Plan archived." })) reload(); } }, "Archive")],
   });
   const body = (v, trial) => {
-    const all = { name: v.name?.trim(), description: v.description.trim(), interval: v.interval, price: v.price?.trim(), currency: "NGN", included_orders: Number(v.included_orders), pack_orders: v.pack_orders?.trim() ? Number(v.pack_orders) : null, pack_price: v.pack_price?.trim() ? v.pack_price.trim() : null, included_requests: Number(v.included_requests), rate_limit_per_minute: Number(v.rate_limit_per_minute), features: v.features.split("\n").map((x) => x.trim()).filter(Boolean) };
+    const all = { name: v.name?.trim(), description: v.description.trim(), interval: v.interval, price: v.price?.trim(), currency: "NGN", included_orders: Number(v.included_orders), pack_orders: v.pack_orders?.trim() ? Number(v.pack_orders) : null, pack_price: v.pack_price?.trim() ? v.pack_price.trim() : null, included_requests: Number(v.included_requests), rate_limit_per_minute: Number(v.rate_limit_per_minute), features: v.features.split("\n").map((x) => x.trim()).filter(Boolean), daily_order_limit: v.daily_order_limit?.trim() ? Number(v.daily_order_limit) : null };
+    if (!trial) delete all.daily_order_limit; // only the built-in Free plan has one
     return trial ? Object.fromEntries(TRIAL_PLAN_FIELDS.map((k) => [k, all[k]])) : all;
   };
   const edit = (plan) => modalForm({
     title: plan ? `Edit ${plan.name}` : "New plan", submitLabel: plan ? "Save changes" : "Create plan",
-    description: plan?.is_trial ? "Every new restaurant starts on this plan. It's free and built in; you can change what it includes." : undefined,
-    fields: plan?.is_trial ? planFields.filter((f) => TRIAL_PLAN_FIELDS.includes(f.name)) : planFields,
-    values: plan ? { ...plan, price: String(plan.price), included_orders: String(plan.included_orders ?? ""), pack_orders: plan.pack_orders ? String(plan.pack_orders) : "", pack_price: plan.pack_price ? String(plan.pack_price) : "", included_requests: String(plan.included_requests), rate_limit_per_minute: String(plan.rate_limit_per_minute), features: (plan.features ?? []).join("\n") } : { interval: "MONTHLY" },
+    description: plan?.is_trial ? "Every new restaurant starts on this plan. It's free and built in. Set the orders a day to keep restaurants on it with no end date, or leave that empty for a time-limited trial." : undefined,
+    fields: plan?.is_trial ? planFields.filter((f) => TRIAL_PLAN_FIELDS.includes(f.name)) : planFields.filter((f) => f.name !== "daily_order_limit"),
+    values: plan ? { ...plan, price: String(plan.price), included_orders: String(plan.included_orders ?? ""), pack_orders: plan.pack_orders ? String(plan.pack_orders) : "", pack_price: plan.pack_price ? String(plan.pack_price) : "", included_requests: String(plan.included_requests), rate_limit_per_minute: String(plan.rate_limit_per_minute), features: (plan.features ?? []).join("\n"), daily_order_limit: plan.daily_order_limit ? String(plan.daily_order_limit) : "" } : { interval: "MONTHLY" },
     validateForm: (v) => ((v.pack_orders?.trim() ? 1 : 0) !== (v.pack_price?.trim() ? 1 : 0) ? { pack_orders: "Set both the pack size and its price, or leave both empty." } : {}),
     onReady: (controls, form) => form.insertBefore(requestCalculator(controls), form.querySelector(".dialog__footer")),
     submit: (v) => (plan ? platform.update("plans", plan.id, body(v, plan.is_trial)) : platform.create("plans", body(v, false))),

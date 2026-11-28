@@ -25,6 +25,7 @@ def listed_restaurants(now=None):
     unlocked = (
         Q(subscription__isnull=True)
         | Q(subscription__status="TRIAL", subscription__current_period_end__gte=now)
+        | Q(subscription__status="FREE")
         | Q(subscription__status__in=["ACTIVE", "PAST_DUE"], subscription__current_period_end__gte=now - grace)
     )
     return Restaurant.objects.filter(is_active=True, listed_in_marketplace=True, marketplace_approved=True).filter(unlocked)

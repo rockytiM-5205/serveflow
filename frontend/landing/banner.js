@@ -36,9 +36,9 @@ async function main() {
   if (!promo || (seen() && !preview)) return;
   try {
     const data = await api.get("/billing/plans/");
-    if (!data.plans.length) return; // nothing to promote yet
+    if (!data.plans.length && !data.free_plan) return; // nothing to promote yet
     const days = Number.isFinite(data.trial_days) && data.trial_days > 0 ? data.trial_days : null;
-    document.getElementById("promo-title").textContent = days ? `Start your ${days}-day free trial` : "Start your free trial";
+    document.getElementById("promo-title").textContent = data.free_plan ? `Start free: ${data.free_plan.daily_order_limit} orders a day` : days ? `Start your ${days}-day free trial` : "Start your free trial";
     document.getElementById("promo-sub").textContent = " No card needed. Pay by bank transfer when you're ready.";
   } catch { return; }
   promo.querySelector(".promo__close").addEventListener("click", hide);
