@@ -53,6 +53,10 @@ urlpatterns = [
 ]
 
 if settings.ADMIN_ENABLED:  # off by default in production (config/settings/production.py)
+    from apps.accounts import passkeys as _passkeys
+
+    _admin_allows = admin.site.has_permission
+    admin.site.has_permission = lambda request: _admin_allows(request) and _passkeys.session_ok(request)  # passkey owners must pass the passkey step
     urlpatterns.insert(1, path(settings.ADMIN_URL, admin.site.urls))
 
 urlpatterns += media_urlpatterns()

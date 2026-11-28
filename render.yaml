@@ -33,6 +33,10 @@ services:
         value: "2"
       - key: CLOUDINARY_URL             # cloudinary://API_KEY:API_SECRET@CLOUD_NAME  (Cloudinary dashboard > API Keys)
         sync: false
+      - key: DJANGO_WEBAUTHN_RP_ID      # passkeys: the bare host name people use, e.g. serveflow-tan.vercel.app
+        sync: false
+      - key: DJANGO_WEBAUTHN_ORIGINS    # passkeys: the full address, e.g. https://serveflow-tan.vercel.app
+        sync: false
       - key: PAYMENT_WEBHOOK_SECRET     # optional; leave empty to keep webhooks off
         sync: false
       - key: VAPID_PUBLIC_KEY           # optional order alerts: python manage.py generate_vapid_keys
