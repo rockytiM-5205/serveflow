@@ -1,5 +1,6 @@
 /* Staff session helpers. The session itself is an HttpOnly cookie managed by the backend. */
 import { api, ApiError } from "./api.js";
+import { getPasskey } from "./passkeys.js";
 
 /** The signed-in user and active memberships, or null when not signed in. */
 export async function getSession(options) {
@@ -14,7 +15,10 @@ export async function getSession(options) {
 /** Fetches a CSRF cookie first (login is CSRF-protected), then signs in. */
 export async function login(email, password) {
   await api.get("/auth/csrf/");
-  return api.post("/auth/login/", { email, password });
+  const result = await api.post("/auth/login/", { email, password });
+  if (!result?.passkey_required) return result;
+  // This account has a passkey: the password alone doesn't sign anyone in. Ask for the fingerprint or screen lock, then finish.
+  return api.post("/auth/passkey/login/", { credential: await getPasskey(result.options) });
 }
 
 export function logout() {

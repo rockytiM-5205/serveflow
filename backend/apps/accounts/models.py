@@ -92,3 +92,22 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def get_short_name(self):
         return self.first_name
+
+
+class Passkey(models.Model):
+    """A fingerprint, face or screen-lock sign-in (WebAuthn) registered by one person on one device. The browser keeps the private key;
+    ServeFlow keeps only the public key. Anyone with at least one passkey must use one after their password (see accounts/passkeys.py)."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="passkeys")
+    credential_id = models.CharField(max_length=512, unique=True)  # base64url, as the browser sends it
+    public_key = models.BinaryField()
+    sign_count = models.PositiveBigIntegerField(default=0)
+    name = models.CharField(max_length=60)
+    created_at = models.DateTimeField(default=timezone.now)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("created_at",)
+
+    def __str__(self):
+        return f"{self.user.email}: {self.name}"

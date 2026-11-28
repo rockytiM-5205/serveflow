@@ -8,6 +8,7 @@ import { starText } from "../../shared/js/review-helpers.js";
 import { slugify } from "../../shared/js/validators.js";
 import { estimateLimits } from "./estimator.js";
 import { modalForm } from "./forms.js";
+import { passkeyPanel } from "./passkey-panel.js";
 import { changePassword, platform } from "./platform-api.js";
 import {
   avatar, barChart, chartPanel, confirmAction, deltaChip, dl, donut, errorPanel, secretDialog, segmented, fmtDate, fmtMoney, fmtNumber, fmtPercent, futureTag, kpi, label,
@@ -532,6 +533,7 @@ export function settings(ctx) {
   return { node: el("div", { class: "stack stack--lg" },
     info,
     section("Administrator account", dl([["Name", [u?.first_name, u?.last_name].filter(Boolean).join(" ") || null], ["Email", u?.email]])),
+    section("Passkeys (fingerprint or screen lock)", passkeyPanel()),
     section("Security", el("p", { class: "muted" }, "Owner access is decided by the server on every request. This browser stores no role or credentials."), form),
     section("Notification preferences", el("p", {}, futureTag(), " Notifications aren't built yet."), el("label", { class: "check" }, el("input", { type: "checkbox", disabled: true }), "Email me about failed payments"), el("label", { class: "check" }, el("input", { type: "checkbox", disabled: true }), "Email me about overdue subscriptions"))) };
 }

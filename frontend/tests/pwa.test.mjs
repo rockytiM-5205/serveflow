@@ -82,3 +82,18 @@ test("a subscription made with an older server key is recognised so it can be re
   assert.equal(sameKey({ options: { applicationServerKey: new Uint8Array([1, 2, 3]).buffer } }, key), false);
   assert.equal(sameKey({ options: {} }, key), true); // the browser doesn't say: keep what works
 });
+
+import { credentialToJSON, requestOptions } from "../shared/js/passkeys.js";
+
+test("passkey challenge text becomes bytes for the browser, and the browser's answer becomes text for the server", () => {
+  const options = requestOptions({ challenge: "AQID", rpId: "example.com", allowCredentials: [{ id: "BAUG", type: "public-key" }] });
+  assert.deepEqual([...new Uint8Array(options.publicKey.challenge)], [1, 2, 3]);
+  assert.deepEqual([...new Uint8Array(options.publicKey.allowCredentials[0].id)], [4, 5, 6]);
+  const answer = credentialToJSON({
+    id: "BAUG", rawId: new Uint8Array([4, 5, 6]).buffer, type: "public-key", getClientExtensionResults: () => ({}),
+    response: { clientDataJSON: new Uint8Array([1, 2, 3]).buffer, authenticatorData: new Uint8Array([7]).buffer, signature: new Uint8Array([8]).buffer, userHandle: null },
+  });
+  assert.equal(answer.rawId, "BAUG");
+  assert.equal(answer.response.clientDataJSON, "AQID");
+  assert.equal("userHandle" in answer.response, false);
+});

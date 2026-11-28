@@ -13,3 +13,4 @@ Pillow>=11,<13                  # image uploads (restaurant pictures, menu photo
 gunicorn>=23,<24                # production web server (Render)
 whitenoise>=6.7,<7              # serves Django admin and API-docs static files in production
 cloudinary>=1.41,<2             # stores uploaded pictures in production (only used when CLOUDINARY_URL is set)
+webauthn>=2.5,<3                # passkey sign-in (fingerprint / screen lock)

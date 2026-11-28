@@ -25,6 +25,12 @@ ADMIN_LOCKOUT_SECONDS = 15 * 60     # ... within this window lock the admin logi
 # How many reverse proxies of ours sit in front of Django (Vercel + Render = 2; Render alone = 1; local development = 0). Used to find
 # the real client address for rate limits. See apps/common/throttles.py and docs/deploy.md.
 TRUSTED_PROXY_COUNT = env.int("DJANGO_NUM_PROXIES", default=0)
+# Passkeys (fingerprint / screen-lock sign-in). A passkey belongs to a site address: RP_ID is the bare host name people type (no https://),
+# ORIGINS are the full addresses the sign-in page is served from. In production set both, for example
+# DJANGO_WEBAUTHN_RP_ID=app.example.com and DJANGO_WEBAUTHN_ORIGINS=https://app.example.com. Changing the domain later means registering again.
+WEBAUTHN_RP_ID = env.str("DJANGO_WEBAUTHN_RP_ID", default="localhost")
+WEBAUTHN_RP_NAME = env.str("DJANGO_WEBAUTHN_RP_NAME", default="ServeFlow")
+WEBAUTHN_ORIGINS = env.list("DJANGO_WEBAUTHN_ORIGINS", default=["http://localhost:5173"])
 # Extra browser push-service host names allowed for order alerts, beyond the built-in list in apps/restaurants/push.py.
 PUSH_EXTRA_HOSTS = env.list("DJANGO_PUSH_EXTRA_HOSTS", default=[])
 
@@ -175,6 +181,7 @@ REST_FRAMEWORK = {
         "payment_webhook": "300/min",
         "marketplace": "120/min",
         "customer_signup": "20/hour",
+        "passkey": "10/min",
         "signup_global": "200/hour",  # everyone together: a backstop that does not depend on knowing anybody's IP
         "customer_signup_global": "600/hour",
         "order_restaurant": "90/min",  # all callers together, per restaurant (about 1.5 orders a second)

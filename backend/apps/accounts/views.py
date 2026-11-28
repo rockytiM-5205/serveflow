@@ -14,6 +14,7 @@ from apps.common.authentication import CsrfSessionAuthentication, enforce_csrf
 
 from apps.restaurants.services import check_password_strength
 
+from . import passkeys
 from .serializers import (
     ChangePasswordSerializer, LoginSerializer, OptionsSerializer, SessionSerializer, SignupSerializer, session_payload,
 )
@@ -51,6 +52,9 @@ class LoginView(APIView):
         if user is None:
             # One message for unknown email, wrong password and inactive account.
             raise AuthenticationFailed("Invalid email or password.")
+        if passkeys.has_passkeys(user):
+            # The password alone is not enough for this account: no session yet, only a short window for the passkey step.
+            return Response({"passkey_required": True, "options": passkeys.start_pending(request, user)})
         login(request, user)  # rotates the session key and the CSRF token
         return Response(session_payload(user))
 
