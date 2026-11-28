@@ -36,6 +36,14 @@ def active_plans():
     return PlanSerializer(Plan.objects.filter(status=Plan.Status.ACTIVE, is_trial=False).order_by("price", "id"), many=True).data
 
 
+def free_plan_offer():
+    """What the pricing page shows for the Free plan, or None when there is none (new restaurants then get a time-limited trial)."""
+    free = Plan.objects.filter(is_trial=True).first()
+    if free is None or not free.daily_order_limit:
+        return None
+    return {"name": "Free", "daily_order_limit": free.daily_order_limit}
+
+
 def _payment_row(p):
     return {"id": p.pk, "reference": p.reference, "kind": p.kind, "amount": p.amount, "currency": p.currency, "status": p.status, "provider": p.provider, "created_at": p.created_at}
 
@@ -65,7 +73,8 @@ def overview(restaurant):
             "plan_to_pay": PlanSerializer(to_pay).data if to_pay else None, "current_period_start": sub.current_period_start,
             "current_period_end": sub.current_period_end, "trial_ends_at": sub.trial_ends_at,
         } if sub else None,
-        "usage": usage.summary(sub) if sub else None,
+        "usage": None if usage.is_daily(sub) else (usage.summary(sub) if sub else None),
+        "daily": usage.daily_summary(restaurant, sub),
         "pack_offer": offer,
         "order_packs": [_pack_row(p) for p in packs],
         "pending_plan_change": {

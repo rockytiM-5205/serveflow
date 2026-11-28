@@ -28,7 +28,7 @@ class PublicPlansView(APIView):
     authentication_classes = []
 
     def get(self, request):
-        return Response({"plans": billing.active_plans(), "payment": billing.public_payment_info(), "trial_days": trial_days()})
+        return Response({"plans": billing.active_plans(), "payment": billing.public_payment_info(), "trial_days": trial_days(), "free_plan": billing.free_plan_offer()})
 
 
 @hidden("get")

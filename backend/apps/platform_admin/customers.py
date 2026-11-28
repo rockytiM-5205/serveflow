@@ -16,7 +16,7 @@ from apps.restaurants.services import check_password_strength
 
 from . import locks, usage
 from .models import ApiCredential, ApiUsageDaily, BillingPeriod, OrderPack, Plan, RateLimitEvent, Subscription
-from .services import audit, start_trial
+from .services import FREE_PLAN_DAYS, audit, start_trial, trial_plan
 
 OWNER = MembershipRole.OWNER
 
@@ -124,6 +124,8 @@ def extend_access(restaurant_id, actor, days, reason=""):
             raise Conflict("This restaurant has no subscription yet. Choose a plan for it first.", code="no_subscription")
         now = timezone.now()
         old_end = sub.current_period_end
+        if sub.status == Subscription.Status.FREE:
+            raise Conflict("This restaurant is on the Free plan, which has no end date, so there is nothing to extend.", code="already_free")
         base = max(now, old_end)
         end = base + timedelta(days=days)
         if sub.status in (Subscription.Status.TRIAL, Subscription.Status.EXPIRED, Subscription.Status.CANCELLED):
@@ -138,6 +140,34 @@ def extend_access(restaurant_id, actor, days, reason=""):
         else:
             BillingPeriod.objects.filter(subscription=sub, ends_at=old_end).update(ends_at=end)  # same period, longer; usage is kept
         audit(actor, "customer.access_extended", "restaurant", restaurant.pk, f"{restaurant.slug} +{days} days. {reason}".strip()[:255])
+    locks.forget(restaurant.slug)
+    return sub
+
+
+def move_to_free_plan(restaurant_id, actor):
+    """Put a restaurant that is on a trial, or locked, onto the Free plan (a daily order limit, no end date). Refused for a paying
+    restaurant (change its plan instead) and when the Free plan has no daily limit set."""
+    free = trial_plan()
+    if not free.daily_order_limit:
+        raise Conflict("Set a daily order limit on the Free plan first (Plans & Pricing).", code="free_plan_not_set")
+    with transaction.atomic():
+        restaurant = get_object_or_404(Restaurant, pk=restaurant_id)
+        sub = Subscription.objects.select_for_update().filter(restaurant=restaurant).first()
+        if sub is None:
+            sub = start_trial(restaurant, None, actor=actor)
+        elif sub.status == Subscription.Status.FREE:
+            raise Conflict("This restaurant is already on the Free plan.", code="already_free")
+        elif sub.status in (Subscription.Status.ACTIVE, Subscription.Status.PAST_DUE):
+            raise Conflict("This restaurant is paying. Change its plan instead of moving it to Free.", code="customer_is_paying")
+        else:
+            now = timezone.now()
+            end = now + timedelta(days=FREE_PLAN_DAYS)
+            BillingPeriod.objects.filter(subscription=sub, ends_at__gt=now).update(ends_at=now)  # close what is running
+            sub.plan, sub.status, sub.trial_ends_at = free, Subscription.Status.FREE, None
+            sub.current_period_start, sub.current_period_end = now, end
+            sub.save()
+            usage.open_period(sub, free, now, end)
+            audit(actor, "customer.moved_to_free", "restaurant", restaurant.pk, f"{restaurant.slug} moved to the Free plan")
     locks.forget(restaurant.slug)
     return sub
 

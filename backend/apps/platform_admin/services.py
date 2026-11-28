@@ -21,6 +21,9 @@ from .models import (
 from .notifications import notify
 
 
+FREE_PLAN_DAYS = 365 * 50  # the free plan has no real end; its period just needs an end date far away
+
+
 def trial_days():
     return getattr(settings, "BILLING_TRIAL_DAYS", 2)
 
@@ -85,9 +88,19 @@ def start_trial(restaurant, plan=None, actor=None, days=None):
         if Subscription.objects.filter(restaurant=restaurant).exists():
             raise Conflict("This restaurant already has a subscription.", code="subscription_exists")
         now = timezone.now()
+        free = trial_plan()
+        if free.daily_order_limit and days is None:  # the free plan has a daily limit: no end date, so no trial to run out
+            end = now + timedelta(days=FREE_PLAN_DAYS)
+            subscription = Subscription.objects.create(
+                restaurant=restaurant, plan=free, next_plan=plan, status=Subscription.Status.FREE, started_at=now,
+                trial_ends_at=None, current_period_start=now, current_period_end=end,
+            )
+            usage.open_period(subscription, free, now, end)
+            audit(actor, "subscription.free_started", "subscription", subscription.pk, f"{restaurant.slug} on the free plan" + (f", intends {plan.name}" if plan else ""))
+            return subscription
         end = now + timedelta(days=days or trial_days())
         subscription = Subscription.objects.create(
-            restaurant=restaurant, plan=trial_plan(), next_plan=plan, status=Subscription.Status.TRIAL, started_at=now,
+            restaurant=restaurant, plan=free, next_plan=plan, status=Subscription.Status.TRIAL, started_at=now,
             trial_ends_at=end, current_period_start=now, current_period_end=end,
         )
         usage.open_period(subscription, subscription.plan, now, end)

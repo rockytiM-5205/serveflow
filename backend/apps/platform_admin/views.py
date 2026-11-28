@@ -213,6 +213,15 @@ class CustomerResetAdminPasswordView(OwnerMixin, APIView):
 
 
 @hidden("post")
+class CustomerFreePlanView(OwnerMixin, APIView):
+    """Move a restaurant that is on a trial, or locked, onto the Free plan (daily order limit, no end date)."""
+
+    def post(self, request, pk):
+        customers.move_to_free_plan(pk, request.user)
+        return Response(customer_detail(pk))
+
+
+@hidden("post")
 class CustomerMarketplaceView(OwnerMixin, APIView):
     """Approve a restaurant for the marketplace, or take it out. Body: {"approved": true|false}."""
 
@@ -311,8 +320,8 @@ class PlanUpdateView(OwnerMixin, APIView):
             plan = get_object_or_404(Plan.objects.select_for_update(), pk=pk)
             if plan.status == Plan.Status.ARCHIVED:
                 raise Conflict("An archived plan can't be edited.", code="plan_archived")
-            if plan.is_trial and set(request.data) - {"description", "included_orders", "included_requests", "rate_limit_per_minute", "features"}:
-                raise serializers.ValidationError({"detail": ["The free trial plan is free and built in. You can change its description, request allowance, rate limit and features."]})
+            if plan.is_trial and set(request.data) - {"description", "included_orders", "included_requests", "rate_limit_per_minute", "features", "daily_order_limit"}:
+                raise serializers.ValidationError({"detail": ["The free plan is free and built in. You can change its description, daily order limit, request allowance, rate limit and features."]})
             serializer = PlanSerializer(plan, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
             plan = serializer.save()
