@@ -7,6 +7,7 @@ import { buildForm } from "../../shared/js/form-builder.js";
 import { el, icon } from "../../shared/js/ui.js";
 import { avatar, errorPanel } from "./components.js";
 import * as pages from "./pages.js";
+import { commission } from "./commission-page.js";
 import { createBell } from "./notifications.js";
 import { isNotAvailable, platform } from "./platform-api.js";
 
@@ -17,6 +18,7 @@ const ROUTES = [
   { id: "api", group: "API", label: "API Management", icon: "code", render: pages.apiManagement },
   { id: "usage", group: "API", label: "API Usage", icon: "bolt", render: pages.usage },
   { id: "plans", group: "Billing", label: "Plans & Pricing", icon: "layers", render: pages.plans },
+  { id: "commission", group: "Billing", label: "Commission", icon: "wallet", render: commission },
   { id: "subscriptions", group: "Billing", label: "Subscriptions", icon: "refresh", render: pages.subscriptions },
   { id: "payments", group: "Billing", label: "Payments", icon: "bag", render: pages.payments },
   { id: "audit", group: "Admin", label: "Audit Logs", icon: "shield", render: pages.audit },

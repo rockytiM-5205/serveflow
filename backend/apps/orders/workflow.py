@@ -4,7 +4,7 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.audit.services import record
-from apps.platform_admin import usage
+from apps.platform_admin import commission, usage
 from apps.common.exceptions import Conflict
 
 from . import lateness
@@ -128,6 +128,7 @@ def change_status(*, order, to_status, actor_type, actor_user=None, reason="", e
             # The one billable event. Same transaction and same order lock: the status change and its usage row
             # commit together or not at all.
             usage.record_completion(locked, now=now)
+            commission.accrue_pickup(locked, now=now)  # ServeFlow's share of the pickup fee, if the restaurant has accepted the agreement
         if to_status == S.COMPLETED and locked.late_fee_status == LateFeeStatus.DUE:
             record(
                 restaurant=locked.restaurant, actor=actor_user, action="order.late_fee_due", entity_type="order",

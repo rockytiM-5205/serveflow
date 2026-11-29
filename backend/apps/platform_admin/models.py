@@ -5,6 +5,7 @@ ServeFlow) are kept apart from orders.Payment (what a diner pays a restaurant).
 """
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 from apps.restaurants.models import Restaurant
 
@@ -426,3 +427,73 @@ class PaymentWebhookEvent(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["provider", "event_id"], name="platform_webhook_event_unique")]
+
+
+# ---------------------------------------------------------------- ServeFlow's share of pickup and late fees
+class RevenueShare(models.Model):
+    """The agreement between ServeFlow and one restaurant: what share of its pickup fees and late-pickup fees ServeFlow keeps. The
+    restaurant owner accepts it (agreed_at); nothing accrues before that. Rates are per restaurant so one can get a different deal."""
+
+    restaurant = models.OneToOneField(Restaurant, on_delete=models.CASCADE, related_name="revenue_share")
+    pickup_percent = models.DecimalField(max_digits=5, decimal_places=2, default=50, help_text="ServeFlow's share of each pickup fee, in percent.")
+    late_percent = models.DecimalField(max_digits=5, decimal_places=2, default=25, help_text="ServeFlow's share of each collected late-pickup fee, in percent.")
+    agreed_at = models.DateTimeField(null=True, blank=True)
+    agreed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(pickup_percent__gte=0, pickup_percent__lte=100), name="platform_share_pickup_percent_range"),
+            models.CheckConstraint(condition=models.Q(late_percent__gte=0, late_percent__lte=100), name="platform_share_late_percent_range"),
+        ]
+
+
+class CommissionStatement(models.Model):
+    """What a restaurant owes ServeFlow for one week (Monday to Sunday, Nigerian time), paid by bank transfer using `reference`."""
+
+    class Status(models.TextChoices):
+        DUE = "DUE", "Due"
+        PAID = "PAID", "Paid"
+        WAIVED = "WAIVED", "Waived"
+
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.PROTECT, related_name="commission_statements")
+    week_start = models.DateField()
+    week_end = models.DateField()
+    order_count = models.PositiveIntegerField(default=0)
+    pickup_share = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    late_share = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    reference = models.CharField(max_length=24, unique=True)
+    status = models.CharField(max_length=6, choices=Status.choices, default=Status.DUE)
+    due_at = models.DateTimeField()
+    paid_at = models.DateTimeField(null=True, blank=True)
+    confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("-week_start",)
+        constraints = [
+            models.UniqueConstraint(fields=["restaurant", "week_start"], name="platform_statement_one_per_week"),
+            models.CheckConstraint(condition=models.Q(amount__gte=0), name="platform_statement_amount_non_negative"),
+        ]
+
+
+class CommissionEntry(models.Model):
+    """One line of ServeFlow's share, written once when the fee is earned: a pickup fee when the order is completed, a late fee when
+    staff mark it collected. Append-only, like the order-usage ledger. `statement` is set when the week is closed."""
+
+    class Kind(models.TextChoices):
+        PICKUP_FEE = "PICKUP_FEE", "Pickup fee"
+        LATE_FEE = "LATE_FEE", "Late fee"
+
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.PROTECT, related_name="+")
+    order = models.ForeignKey("orders.Order", on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    fee = models.DecimalField(max_digits=8, decimal_places=2, help_text="The fee the customer paid.")
+    percent = models.DecimalField(max_digits=5, decimal_places=2, help_text="ServeFlow's share at the time, in percent.")
+    amount = models.DecimalField(max_digits=8, decimal_places=2, help_text="ServeFlow's share of the fee.")
+    accrued_at = models.DateTimeField(default=timezone.now, db_index=True)
+    statement = models.ForeignKey(CommissionStatement, null=True, blank=True, on_delete=models.PROTECT, related_name="entries")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["order", "kind"], name="platform_entry_one_per_order_kind")]

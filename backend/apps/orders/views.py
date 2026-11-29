@@ -14,6 +14,7 @@ from apps.audit.services import record
 from apps.common.exceptions import Conflict
 from apps.common.pagination import DefaultCursorPagination
 from apps.common.schema import SLUG_PARAM, staff_schema
+from apps.platform_admin import commission
 from apps.restaurants.models import MembershipRole
 from apps.restaurants.permissions import ROLE_RANK, RestaurantScopedMixin
 
@@ -312,6 +313,8 @@ class OrderLateFeeView(RestaurantScopedMixin, GenericAPIView):
                 raise Conflict("There is no late fee waiting on this order.", code="no_late_fee_due", details={"late_fee_status": order.late_fee_status})
             order.late_fee_status = LateFeeStatus.PAID if action == "paid" else LateFeeStatus.WAIVED
             order.save(update_fields=["late_fee_status", "updated_at"])
+            if action == "paid":
+                commission.accrue_late(order)  # ServeFlow's share of a collected late fee; a waived fee earns nothing
             record(restaurant=request.restaurant, actor=request.user, action=f"order.late_fee_{'paid' if action == 'paid' else 'waived'}",
                    entity_type="order", entity_id=order.pk, metadata={"code": order.code, "fee": str(order.late_fee), "reason": reason})
         return Response(StaffOrderDetailSerializer(order).data)
