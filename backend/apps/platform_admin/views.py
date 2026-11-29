@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from django.db import transaction
 from django.db.models import BigIntegerField, Count, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema, extend_schema_view
@@ -18,7 +19,7 @@ from apps.common.exceptions import Conflict
 from apps.common.pagination import DefaultCursorPagination
 from apps.restaurants.models import MembershipRole, Restaurant, RestaurantMembership
 
-from . import customers, notifications, reports, services
+from . import commission, customers, notifications, reports, services
 from .models import (
     ApiCredential, ApiUsageDaily, BillingPeriod, OrderPack, OrderUsage, PaymentDetails, Plan, PlatformAuditEvent, Subscription,
     SubscriptionPayment,
@@ -210,6 +211,56 @@ class CustomerResetAdminPasswordView(OwnerMixin, APIView):
     def post(self, request, pk):
         password = customers.reset_admin_password(get_object_or_404(Restaurant, pk=pk), request.user)
         return Response({"temporary_password": password}, headers={"Cache-Control": "no-store"})
+
+
+@hidden("get")
+class CommissionSummaryView(OwnerMixin, APIView):
+    """Every restaurant's orders, sales, fees and ServeFlow's share. ?range=this_week|last_week|this_month|all"""
+
+    def get(self, request):
+        key = request.query_params.get("range", "this_week")
+        if key not in ("this_week", "last_week", "this_month", "all"):
+            raise serializers.ValidationError({"range": ["Choose this_week, last_week, this_month or all."]})
+        return Response(commission.summary(key))
+
+
+@hidden("get")
+class CommissionExportView(OwnerMixin, APIView):
+    def get(self, request):
+        key = request.query_params.get("range", "this_week")
+        if key not in ("this_week", "last_week", "this_month", "all"):
+            raise serializers.ValidationError({"range": ["Choose this_week, last_week, this_month or all."]})
+        response = HttpResponse(commission.export_csv(key), content_type="text/csv")
+        response["Content-Disposition"] = f'attachment; filename="serveflow-commission-{key}.csv"'
+        return response
+
+
+@hidden("get")
+class CommissionRestaurantView(OwnerMixin, APIView):
+    def get(self, request, pk):
+        restaurant = get_object_or_404(Restaurant, pk=pk)
+        return Response({"restaurant": {"id": restaurant.pk, "name": restaurant.name, "slug": restaurant.slug}, **commission.restaurant_view(restaurant)})
+
+
+@hidden("post")
+class CommissionRatesView(OwnerMixin, APIView):
+    """Set one restaurant's shares (percent). Applies to fees earned from now on; fees already earned keep their rate."""
+
+    def post(self, request, pk):
+        data = request.data if isinstance(request.data, dict) else {}
+        commission.set_rates(pk, request.user, data.get("pickup_percent"), data.get("late_percent"))
+        restaurant = get_object_or_404(Restaurant, pk=pk)
+        return Response({"restaurant": {"id": restaurant.pk, "name": restaurant.name, "slug": restaurant.slug}, **commission.restaurant_view(restaurant)})
+
+
+@hidden("post")
+class CommissionSettleView(OwnerMixin, APIView):
+    """Mark a weekly statement PAID (you saw the transfer) or WAIVED. Body: {"status": "PAID"}"""
+
+    def post(self, request, pk):
+        data = request.data if isinstance(request.data, dict) else {}
+        statement = commission.settle(pk, request.user, str(data.get("status", "PAID")).upper())
+        return Response({"id": statement.pk, "status": statement.status, "paid_at": statement.paid_at})
 
 
 @hidden("post")

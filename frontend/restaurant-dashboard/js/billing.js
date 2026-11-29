@@ -3,6 +3,7 @@
 import { ApiError, api } from "../../shared/js/api.js";
 import { el, emptyState, formatMoney, icon, setBusy, toast } from "../../shared/js/ui.js";
 import { planCard } from "../../pricing/pricing.js";
+import { feeAgreementCard } from "./fee-agreement.js";
 import { bootDashboard, handleSessionExpiry } from "./shell.js";
 
 const HREF = "billing.html";
@@ -91,6 +92,7 @@ async function main() {
     if (paying) nodes.splice(1, 0, ...usageSection(data, sub));
     if (sub) nodes.push(paySection(data));
     if (data.payments.length) nodes.push(history(data.payments));
+    nodes.push(feeAgreementCard(ctx.restaurant.slug));
     content.replaceChildren(...nodes);
   }
 

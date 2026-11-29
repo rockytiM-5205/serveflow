@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 from apps.restaurants.models import MembershipRole
 from apps.restaurants.permissions import RestaurantScopedMixin
 
-from . import billing, webhooks
+from . import billing, commission, webhooks
 from .billing import _payment_row
 from .models import Plan
 from .services import trial_days
@@ -29,6 +29,25 @@ class PublicPlansView(APIView):
 
     def get(self, request):
         return Response({"plans": billing.active_plans(), "payment": billing.public_payment_info(), "trial_days": trial_days(), "free_plan": billing.free_plan_offer()})
+
+
+@hidden("get")
+class RevenueShareView(RestaurantScopedMixin, APIView):
+    """The fee agreement, what ServeFlow's share is so far, weekly statements, and where to pay them. Owner only: it is about money."""
+
+    min_role = MembershipRole.OWNER
+
+    def get(self, request, slug):
+        return Response(commission.restaurant_view(request.restaurant, pay_to=billing.private_payment_info(billing.payment_details())))
+
+
+@hidden("post")
+class RevenueShareAcceptView(RestaurantScopedMixin, APIView):
+    min_role = MembershipRole.OWNER
+
+    def post(self, request, slug):
+        commission.accept(request.restaurant, request.user)
+        return Response(commission.restaurant_view(request.restaurant, pay_to=billing.private_payment_info(billing.payment_details())))
 
 
 @hidden("get")

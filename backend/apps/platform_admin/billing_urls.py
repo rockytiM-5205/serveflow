@@ -5,6 +5,8 @@ from django.urls import path
 from . import billing_views as views
 
 urlpatterns = [
+    path("revenue-share/", views.RevenueShareView.as_view(), name="billing-revenue-share"),
+    path("revenue-share/accept/", views.RevenueShareAcceptView.as_view(), name="billing-revenue-share-accept"),
     path("billing/", views.BillingView.as_view(), name="billing-overview"),
     path("billing/subscribe/", views.SubscribeView.as_view(), name="billing-subscribe"),
     path("billing/payments/", views.ReportPaymentView.as_view(), name="billing-report-payment"),

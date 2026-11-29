@@ -215,6 +215,16 @@ class RestaurantSettingsSerializer(PictureUrlsMixin, RestaurantWriteSerializer):
                 raise serializers.ValidationError({"late_fee_amount": "Set the late fee above zero, or switch the policy off."})
             if cap < amount:
                 raise serializers.ValidationError({"late_fee_max": "The maximum can't be less than one late fee."})
+        from apps.platform_admin import commission
+
+        new_fee = attrs.get("pickup_fee")
+        raising_fee = new_fee is not None and new_fee > 0 and new_fee != (getattr(current, "pickup_fee", 0) or 0)
+        enabling_late = bool(attrs.get("late_fee_enabled")) and not getattr(current, "late_fee_enabled", False)
+        # Only a NEW fee needs the agreement. A restaurant that already charges one can keep editing other settings; its fees simply
+        # start sharing once the owner accepts.
+        if (raising_fee or enabling_late) and current is not None and not commission.has_agreed(current):
+            raise serializers.ValidationError({"pickup_fee" if raising_fee else "late_fee_enabled":
+                "To charge a pickup or late fee, first accept ServeFlow's fee agreement: open Billing, then Fee agreement, and tap Accept."})
         lat, lng = value("latitude"), value("longitude")
         if (lat is None) != (lng is None):
             raise serializers.ValidationError({"latitude": "Set both latitude and longitude, or neither."})

@@ -25,6 +25,10 @@ ADMIN_LOCKOUT_SECONDS = 15 * 60     # ... within this window lock the admin logi
 # How many reverse proxies of ours sit in front of Django (Vercel + Render = 2; Render alone = 1; local development = 0). Used to find
 # the real client address for rate limits. See apps/common/throttles.py and docs/deploy.md.
 TRUSTED_PROXY_COUNT = env.int("DJANGO_NUM_PROXIES", default=0)
+# ServeFlow's share of fees (percent) and how many days after a week ends the transfer is due. Per-restaurant rates can differ.
+PLATFORM_PICKUP_SHARE_PERCENT = env.int("PLATFORM_PICKUP_SHARE_PERCENT", default=50)
+PLATFORM_LATE_SHARE_PERCENT = env.int("PLATFORM_LATE_SHARE_PERCENT", default=25)
+COMMISSION_DUE_DAYS = env.int("COMMISSION_DUE_DAYS", default=3)
 # Passkeys (fingerprint / screen-lock sign-in). A passkey belongs to a site address: RP_ID is the bare host name people type (no https://),
 # ORIGINS are the full addresses the sign-in page is served from. In production set both, for example
 # DJANGO_WEBAUTHN_RP_ID=app.example.com and DJANGO_WEBAUTHN_ORIGINS=https://app.example.com. Changing the domain later means registering again.
