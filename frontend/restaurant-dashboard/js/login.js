@@ -1,5 +1,6 @@
 import { ApiError } from "../../shared/js/api.js";
 import { getOptions, getSession, login } from "../../shared/js/auth.js";
+import { enhancePasswordInput } from "../../shared/js/password-toggle.js";
 import { setBusy } from "../../shared/js/ui.js";
 import { safeNext } from "./session.js";
 
@@ -8,6 +9,7 @@ const form = document.getElementById("login-form");
 const submit = document.getElementById("submit");
 const alertBox = document.getElementById("form-alert");
 const alertText = document.getElementById("form-alert-text");
+enhancePasswordInput(document.getElementById("password")); // an eye button to see what was typed
 const fields = {
   email: { input: document.getElementById("email"), wrap: document.getElementById("field-email"), error: document.getElementById("email-error") },
   password: { input: document.getElementById("password"), wrap: document.getElementById("field-password"), error: document.getElementById("password-error") },

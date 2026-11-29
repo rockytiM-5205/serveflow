@@ -25,3 +25,21 @@ test("planFacts() describes a plan in orders, never in API requests", async () =
   assert.ok(!facts.join(" ").match(/API|requests/i));
   assert.deepEqual(planFacts({ interval: "YEARLY", included_orders: 3000 }), ["3,000 orders each year", "Only finished orders count"]);
 });
+
+test("a password box gets an eye button that shows and hides what was typed", async () => {
+  const { installDom } = await import("./dom-stub.mjs");
+  installDom();
+  const { passwordField } = await import("../shared/js/password-toggle.js");
+  const input = document.createElement("input");
+  input.setAttribute("type", "password");
+  const wrapper = passwordField(input);
+  const button = wrapper.querySelector(".password-toggle");
+  assert.equal(button.getAttribute("aria-label"), "Show password");
+  assert.equal(button.getAttribute("aria-pressed"), "false");
+  button.click();
+  assert.equal(input.getAttribute("type"), "text");
+  assert.equal(button.getAttribute("aria-label"), "Hide password");
+  button.click();
+  assert.equal(input.getAttribute("type"), "password");
+  assert.equal(button.getAttribute("aria-pressed"), "false");
+});
