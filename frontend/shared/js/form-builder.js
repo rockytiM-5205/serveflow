@@ -3,6 +3,8 @@
 import { ApiError } from "./api.js";
 import { el, icon, setBusy } from "./ui.js";
 
+import { passwordField } from "./password-toggle.js";
+
 const INPUT_TYPES = new Set(["text", "email", "password", "tel"]);
 
 /**
@@ -64,7 +66,7 @@ export function buildForm({
       input.setAttribute("aria-describedby", spec.hint ? `${hintId} ${errorId}` : errorId);
       wrap = el("div", { class: "field" },
         el("label", { class: "label", for: inputId }, spec.label),
-        input,
+        input.getAttribute("type") === "password" ? passwordField(input) : input,  // an eye button to see what was typed
         spec.suggestions ? el("datalist", { id: `${inputId}-list` }, ...spec.suggestions.map((s) => el("option", { value: s }))) : null,
         spec.hint ? el("p", { class: "hint", id: hintId }, spec.hint) : null,
         error,

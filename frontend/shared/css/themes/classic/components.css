@@ -214,3 +214,11 @@
 .picker .field__label { font-weight: 600; }
 
 .icon--sm { width: 1rem; height: 1rem; }
+
+/* Password box with an eye button inside it */
+.password-field { position: relative; display: block; }
+.password-field .input { padding-inline-end: 3.25rem; }
+.password-toggle { position: absolute; inset-block: 0; inset-inline-end: 0; display: grid; place-items: center; width: 3rem; padding: 0; background: none; border: 0; border-radius: var(--r-md); color: var(--ink-3); cursor: pointer; }
+.password-toggle:hover { color: var(--ink); }
+.password-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+.password-toggle .icon { width: 1.25rem; height: 1.25rem; }
