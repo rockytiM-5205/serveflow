@@ -1,4 +1,5 @@
 /* Your orders at every restaurant: what is happening now, and what you have had before. */
+import { smartWait } from "../../shared/js/smart-wait.js";
 import { ApiError, api } from "../../shared/js/api.js";
 import { el, emptyState, formatMoney, icon } from "../../shared/js/ui.js";
 import { STATUS_WORDS, orderSummary, trackHref } from "./account-helpers.js";
@@ -46,7 +47,7 @@ function signOutButton() {
 async function main() {
   let me;
   try {
-    me = await api.get("/customers/me/");
+    me = await smartWait.critical(() => api.get("/customers/me/"));
   } catch (err) {
     if (err instanceof ApiError && [401, 403].includes(err.status)) {
       content.replaceChildren(emptyState({

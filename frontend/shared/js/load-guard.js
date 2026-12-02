@@ -35,8 +35,20 @@
     else if (event.message) explain(event.message);
   }, true);
   window.addEventListener("unhandledrejection", function (event) {
+    if (held) return; // the Smart Wait screen is explaining a connection problem; don't talk over it
     explain(event.reason && event.reason.message ? event.reason.message : "");
   });
-  // Nothing replaced the placeholder after a long wait: don't leave a blank page.
-  setTimeout(function () { explain("the page did not finish loading"); }, 15000);
+  // Nothing replaced the placeholder after a long wait: don't leave a blank page. While the Smart Wait screen is up the page is
+  // legitimately waiting for the server (up to a couple of minutes), so the countdown pauses and starts again when it goes away.
+  var held = 0;
+  var timer = null;
+  function arm() {
+    clearTimeout(timer);
+    timer = setTimeout(function () { if (!held) explain("the page did not finish loading"); }, 15000);
+  }
+  window.sfLoadGuard = {
+    hold: function () { held += 1; },
+    release: function () { held = Math.max(0, held - 1); if (!held) arm(); },
+  };
+  arm();
 })();

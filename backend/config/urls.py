@@ -1,10 +1,12 @@
 """Root URL configuration."""
+import logging
 import re
 
 from django.conf import settings
 from django.contrib import admin
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.urls import include, path, re_path
+from django.views.decorators.http import require_safe
 from django.views.static import serve
 from apps.restaurants.views import RestaurantCreateView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
@@ -15,6 +17,22 @@ handler404 = "apps.common.views.not_found"
 def healthz(request):
     """Always answers 200 without touching the database. Used by the host's health check and uptime monitors."""
     return HttpResponse("ok", content_type="text/plain")
+
+
+@require_safe
+def health(request):
+    """GET /api/v1/health/ (also /api/health/). The customer app's Smart Wait screen asks this before it loads any restaurant data.
+
+    It answers 200 as soon as Django can serve requests, and deliberately does nothing else: no database, no cache, no restaurant
+    data, no login. That makes it fast, safe to call often, and a true answer to "is the server up?". A broken database is reported by
+    the real data requests, which have their own error states."""
+    try:
+        response = JsonResponse({"status": "ok", "service": "ServeFlow"})
+    except Exception:  # noqa: BLE001 - never let the health check itself raise
+        logging.getLogger(__name__).exception("health check failed")
+        response = JsonResponse({"status": "error", "service": "ServeFlow"}, status=500)
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 def media_urlpatterns():
@@ -29,6 +47,8 @@ def media_urlpatterns():
 
 urlpatterns = [
     path("healthz", healthz, name="healthz"),
+    path("api/v1/health/", health, name="health"),
+    path("api/health/", health, name="health-short"),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/platform/", include("apps.platform_admin.urls")),
     path("api/v1/restaurants/", RestaurantCreateView.as_view(), name="restaurant-create"),

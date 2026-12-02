@@ -1,3 +1,4 @@
+import { smartWait } from "../../shared/js/smart-wait.js";
 import { ApiError, api } from "../../shared/js/api.js";
 import { RETURN_KEY, isOrderReturn } from "./account-helpers.js";
 import { confirmDialog, el, emptyState, formatMoney, icon, setBusy, toast } from "../../shared/js/ui.js";
@@ -267,7 +268,7 @@ async function main() {
     return;
   }
   try {
-    apply(await api.get(`/orders/${token}/`));
+    apply(await smartWait.critical(() => api.get(`/orders/${token}/`)));
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return notFound();
     show(emptyState({

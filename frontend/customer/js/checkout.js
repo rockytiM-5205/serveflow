@@ -1,3 +1,4 @@
+import { smartWait } from "../../shared/js/smart-wait.js";
 import { ApiError, api } from "../../shared/js/api.js";
 import { buildForm } from "../../shared/js/form-builder.js";
 import { el, emptyState, formatMoney, icon, toast } from "../../shared/js/ui.js";
@@ -34,7 +35,7 @@ async function main() {
 
   let menu;
   try {
-    menu = await api.get(`/restaurants/${encodeURIComponent(slug)}/menu/`);
+    menu = await smartWait.critical(() => api.get(`/restaurants/${encodeURIComponent(slug)}/menu/`));
   } catch (err) {
     if (isSubscriptionEnded(err)) {
       show(orderingPausedState());

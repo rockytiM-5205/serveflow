@@ -4,6 +4,7 @@ import { el, emptyState, icon } from "../../shared/js/ui.js";
 import { isSubscriptionEnded, orderingPausedState } from "../../shared/js/subscription.js";
 import { robustImage } from "../../shared/js/images.js";
 import { isImageSource } from "../../shared/js/validators.js";
+import { smartWait } from "../../shared/js/smart-wait.js";
 import { parseSlug } from "./helpers.js";
 import { mountSiteNav } from "./site-nav.js";
 import { useHomeScreenIcon } from "../../shared/js/pwa.js";
@@ -34,7 +35,9 @@ export async function bootCustomer() {
   }
   show(skeleton());
   try {
-    const restaurant = await api.get(`/restaurants/${encodeURIComponent(slug)}/`);
+    // Smart Wait: wait for the server (it may be waking up), then load the restaurant. Connection problems are explained there;
+    // real answers (not found, ordering paused) come back here to be handled below, exactly as before.
+    const restaurant = await smartWait.critical(() => api.get(`/restaurants/${encodeURIComponent(slug)}/`));
     document.getElementById("brand-name").textContent = restaurant.name;
     if (isImageSource(restaurant.logo_url)) { // the restaurant's own logo replaces the generic mark
       const mark = document.querySelector("#brand-link .brand__mark");
