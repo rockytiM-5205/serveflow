@@ -1,6 +1,7 @@
 /* The marketplace: discover restaurants by name, area, category or distance. No account needed.
  * Location is optional and only requested when the customer taps the button. It is kept in memory for this page
  * view only: never stored, never put in the address bar. */
+import { smartWait } from "../../shared/js/smart-wait.js";
 import { ApiError, api } from "../../shared/js/api.js";
 import { CATEGORIES } from "../../shared/js/categories.js";
 import { el, emptyState, icon, setBusy } from "../../shared/js/ui.js";
@@ -230,5 +231,6 @@ $("open-now").checked = state.openNow;
 mountSiteNav({ slug: null });
 drawLocation();
 drawSort();
+await smartWait.ensureBackend(); // the first visit may meet a sleeping server: Smart Wait explains and waits
 await loadFilters();
 await run();

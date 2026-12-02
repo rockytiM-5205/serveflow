@@ -1,4 +1,5 @@
 /* Sign in, create an account, and manage it. Ordering as a guest always still works: an account only keeps your order history. */
+import { smartWait } from "../../shared/js/smart-wait.js";
 import { ApiError, api } from "../../shared/js/api.js";
 import { buildForm } from "../../shared/js/form-builder.js";
 import { el, toast } from "../../shared/js/ui.js";
@@ -88,6 +89,7 @@ function signedIn(me) {
 }
 
 async function main() {
+  await smartWait.ensureBackend(); // the server may be waking up; Smart Wait explains and waits
   try { await api.get("/auth/csrf/"); } catch { /* the form will say if sign-in can't work */ }
   try {
     signedIn(await api.get("/customers/me/"));

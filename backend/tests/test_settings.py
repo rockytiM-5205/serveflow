@@ -62,3 +62,17 @@ def test_admin_url_is_normalised(settings):
 def test_healthz_answers_without_a_database(client):
     response = client.get("/healthz")
     assert response.status_code == 200 and response.content == b"ok"
+
+
+# ---------------------------------------------------------------- the Smart Wait health check
+@pytest.mark.parametrize("path", ["/api/v1/health/", "/api/health/"])
+def test_the_health_check_answers_ok_without_touching_the_database(client, django_assert_num_queries, path):
+    with django_assert_num_queries(0):
+        response = client.get(path)
+    assert response.status_code == 200 and response.json() == {"status": "ok", "service": "ServeFlow"}
+    assert response["Cache-Control"] == "no-store"
+
+
+def test_the_health_check_accepts_head_and_refuses_writes(client):
+    assert client.head("/api/v1/health/").status_code == 200
+    assert client.post("/api/v1/health/").status_code == 405

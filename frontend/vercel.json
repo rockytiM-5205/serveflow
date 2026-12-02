@@ -2,6 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
+      "source": "/api/health/",
+      "destination": "https://serveflow-6d83.onrender.com/api/health/"
+    },
+    {
       "source": "/api/v1/(.*)",
       "destination": "https://serveflow-6d83.onrender.com/api/v1/$1"
     },
@@ -70,6 +74,15 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=86400"
+        }
+      ]
+    },
+    {
+      "source": "/shared/assets/smart-wait/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
         }
       ]
     }

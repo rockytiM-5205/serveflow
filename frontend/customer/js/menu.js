@@ -1,3 +1,4 @@
+import { smartWait } from "../../shared/js/smart-wait.js";
 import { ApiError, api } from "../../shared/js/api.js";
 import { closeOnBackdrop, el, emptyState, formatMoney, icon, toast } from "../../shared/js/ui.js";
 import { isSubscriptionEnded, orderingPausedState } from "../../shared/js/subscription.js";
@@ -53,7 +54,7 @@ function main() {
     show(el("div", { class: "menu-grid" }, ...Array.from({ length: 6 }, () => skeleton())));
     try {
       const menuUrl = `/restaurants/${encodeURIComponent(slug)}/menu/`;
-      const menu = await api.get(menuUrl);
+      const menu = await smartWait.critical(() => api.get(menuUrl));
       render(menu, slug, restaurant);
       // Live: pick up sold-out items, price changes and the restaurant opening or closing for orders.
       let last = JSON.stringify([restaurant, menu]);
